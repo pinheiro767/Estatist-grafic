@@ -494,9 +494,9 @@
         </ul>
        </div>
        <div>
-        <h4 style="font-size:12px;font-weight:600;margin:0 0 6px 0;">Teste de Tukey HSD (Post-hoc)</h4>
+        <h4 style="font-size:12px;font-weight:600;margin:0 0 6px 0;">Testes t com ajuste de Holm (Post-hoc)</h4>
         <p style="font-size:11px;color:var(--muted);margin:0 0 4px 0;"><strong style="color:var(--text);">Objetivo:</strong> Após ANOVA significativa, identifica quais grupos diferem entre si.</p>
-        <p style="font-size:11px;color:var(--muted);margin:0 0 4px 0;"><strong style="color:var(--text);">HSD:</strong> Diferença Honestamente Significativa. Diferenças maiores que HSD são significativas.</p>
+        <p style="font-size:11px;color:var(--muted);margin:0 0 4px 0;"><strong style="color:var(--text);">Método:</strong> Testes t bilaterais com variância residual da ANOVA e correção sequencial de Holm para todos os pares.</p>
         <p style="font-size:11px;color:var(--muted);margin:0;"><strong style="color:var(--text);">Controla:</strong> Taxa de erro familywise (evita falsos positivos com múltiplas comparações).</p>
        </div>
       </div><!-- SEÇÃO 3: IC 95% -->
@@ -604,8 +604,8 @@
        <div style="margin-bottom:12px;">
         <h4 style="font-size:12px;font-weight:600;margin:0 0 6px 0;">Tamanho da Amostra</h4>
         <ul style="font-size:11px;color:var(--muted);margin:0;padding-left:16px;line-height:1.8;">
-         <li>n &lt; 30: Use t-Student (mais conservador)</li>
-         <li>n ≥ 30: Distribuição normal pode ser assumida (Teorema do Limite Central)</li>
+         <li>σ desconhecido: use t de Student com n − 1 graus de liberdade.</li>
+         <li>σ conhecido: use Z quando os pressupostos forem adequados; o limite central não garante normalidade dos dados.</li>
          <li>Maior n = maior poder estatístico (mais fácil detectar diferenças reais)</li>
         </ul>
        </div>
@@ -620,7 +620,7 @@
        <div>
         <h4 style="font-size:12px;font-weight:600;margin:0 0 6px 0;">Múltiplas Comparações</h4>
         <p style="font-size:11px;color:var(--muted);margin:0 0 4px 0;"><strong style="color:var(--text);">Problema:</strong> Quanto mais testes, maior chance de falso positivo (erro Tipo I).</p>
-        <p style="font-size:11px;color:var(--muted);margin:0;"><strong style="color:var(--text);">Solução:</strong> Use Tukey HSD ou outros testes corrigidos (aplicado automaticamente aqui).</p>
+        <p style="font-size:11px;color:var(--muted);margin:0;"><strong style="color:var(--text);">Solução:</strong> Use ajuste para comparações múltiplas (Holm, aplicado automaticamente aqui).</p>
        </div>
       </div><!-- SEÇÃO 7: TABELA DE REFERÊNCIA -->
       <div class="result-card">
@@ -679,103 +679,21 @@
    ===================================================== */
 
 // Gamma function (Lanczos approximation)
-function gammaLn(z) {
-  const g = 7;
-  const c = [0.99999999999980993,676.5203681218851,-1259.1392167224028,
-    771.32342877765313,-176.61502916214059,12.507343278686905,
-    -0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
-  if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - gammaLn(1 - z);
-  z -= 1;
-  let x = c[0];
-  for (let i = 1; i < g + 2; i++) x += c[i] / (z + i);
-  const t = z + g + 0.5;
-  return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
-}
+function gammaLn(z){const c=[676.5203681218851,-1259.1392167224028,771.3234287776531,-176.6150291621406,12.507343278686905,-0.13857109526572012,9.984369578019572e-6,1.5056327351493116e-7];if(z<0.5)return Math.log(Math.PI)-Math.log(Math.sin(Math.PI*z))-gammaLn(1-z);z--;let x=0.99999999999980993;for(let i=0;i<c.length;i++)x+=c[i]/(z+i+1);const t=z+7.5;return 0.5*Math.log(2*Math.PI)+(z+0.5)*Math.log(t)-t+Math.log(x);}
 
-// Regularized incomplete beta function (continued fraction)
-function betaInc(x, a, b) {
-  if (x < 0 || x > 1) return 0;
-  if (x === 0) return 0;
-  if (x === 1) return 1;
-  const lbeta = gammaLn(a) + gammaLn(b) - gammaLn(a + b);
-  const front = Math.exp(Math.log(x) * a + Math.log(1 - x) * b - lbeta) / a;
-  // Lentz continued fraction
-  function cf() {
-    const maxIter = 200, eps = 3e-7, fpmin = 1e-30;
-    let qab = a + b, qap = a + 1, qam = a - 1;
-    let c2 = 1, d = 1 - qab * x / qap;
-    if (Math.abs(d) < fpmin) d = fpmin;
-    d = 1 / d;
-    let h = d;
-    for (let m = 1; m <= maxIter; m++) {
-      let m2 = 2 * m;
-      let aa2 = m * (b - m) * x / ((qam + m2) * (a + m2));
-      d = 1 + aa2 * d;
-      if (Math.abs(d) < fpmin) d = fpmin;
-      c2 = 1 + aa2 / c2;
-      if (Math.abs(c2) < fpmin) c2 = fpmin;
-      d = 1 / d; h *= d * c2;
-      aa2 = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
-      d = 1 + aa2 * d;
-      if (Math.abs(d) < fpmin) d = fpmin;
-      c2 = 1 + aa2 / c2;
-      if (Math.abs(c2) < fpmin) c2 = fpmin;
-      d = 1 / d;
-      const del = d * c2;
-      h *= del;
-      if (Math.abs(del - 1) < eps) break;
-    }
-    return h;
-  }
-  if (x < (a + 1) / (a + b + 2)) return front * cf();
-  return 1 - Math.exp(Math.log(1 - x) * b + Math.log(x) * a - lbeta) / b * cf2(1 - x, b, a);
-  function cf2(x2, a2, b2) {
-    const maxIter = 200, eps = 3e-7, fpmin = 1e-30;
-    let qab = a2 + b2, qap = a2 + 1, qam = a2 - 1;
-    let c2 = 1, d = 1 - qab * x2 / qap;
-    if (Math.abs(d) < fpmin) d = fpmin;
-    d = 1 / d; let h = d;
-    for (let m = 1; m <= maxIter; m++) {
-      let m2 = 2 * m;
-      let aa2 = m * (b2 - m) * x2 / ((qam + m2) * (a2 + m2));
-      d = 1 + aa2 * d; if (Math.abs(d) < fpmin) d = fpmin;
-      c2 = 1 + aa2 / c2; if (Math.abs(c2) < fpmin) c2 = fpmin;
-      d = 1 / d; h *= d * c2;
-      aa2 = -(a2 + m) * (qab + m) * x2 / ((a2 + m2) * (qap + m2));
-      d = 1 + aa2 * d; if (Math.abs(d) < fpmin) d = fpmin;
-      c2 = 1 + aa2 / c2; if (Math.abs(c2) < fpmin) c2 = fpmin;
-      d = 1 / d; const del = d * c2; h *= del;
-      if (Math.abs(del - 1) < eps) break;
-    }
-    return h;
-  }
-}
+function betaCF(a,b,x){const eps=3e-14,tiny=1e-300;let qab=a+b,qap=a+1,qam=a-1,c=1,d=1-qab*x/qap;if(Math.abs(d)<tiny)d=tiny;d=1/d;let h=d;for(let m=1;m<=10000;m++){let m2=2*m,aa=m*(b-m)*x/((qam+m2)*(a+m2));d=1+aa*d;if(Math.abs(d)<tiny)d=tiny;c=1+aa/c;if(Math.abs(c)<tiny)c=tiny;d=1/d;h*=d*c;aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));d=1+aa*d;if(Math.abs(d)<tiny)d=tiny;c=1+aa/c;if(Math.abs(c)<tiny)c=tiny;d=1/d;const delta=d*c;h*=delta;if(Math.abs(delta-1)<eps)return h;}return NaN;}
 
-// p-value from F distribution using regularized incomplete beta
-function pFromF(F, df1, df2) {
-  if (F <= 0) return 1;
-  const x = df2 / (df2 + df1 * F);
-  return betaInc(x, df2 / 2, df1 / 2);
-}
+function betaInc(x,a,b){if(!Number.isFinite(x)||x<0||x>1||!(a>0&&b>0))return NaN;if(x===0)return 0;if(x===1)return 1;const front=Math.exp(gammaLn(a+b)-gammaLn(a)-gammaLn(b)+a*Math.log(x)+b*Math.log1p(-x));const p=x<(a+1)/(a+b+2)?front*betaCF(a,b,x)/a:1-front*betaCF(b,a,1-x)/b;return Math.max(0,Math.min(1,p));}
 
-// t-distribution p-value (two-tailed)
-function pFromT(t, df) {
-  const x = df / (df + t * t);
-  return betaInc(x, df / 2, 0.5);
-}
+function pFromF(F,df1,df2){if(!(Number.isFinite(df1)&&Number.isFinite(df2)&&df1>0&&df2>0)||Number.isNaN(F)||F<0)return NaN;if(F===Infinity)return 0;if(F===0)return 1;return betaInc(1/(1+(df1/df2)*F),df2/2,df1/2);}
 
-// Inverse t (Newton-Raphson via beta)
-function tInv(p, df) {
-  // Start with normal approximation then refine
-  let t = Math.sqrt(df * (Math.pow(1 - p, -2 / df) - 1));
-  for (let i = 0; i < 50; i++) {
-    const pt = pFromT(t, df);
-    const d = (pt - p) * Math.sqrt(2 * Math.PI) * Math.exp(0.5 * t * t) * Math.sqrt(1 + t * t / df);
-    t -= d;
-    if (Math.abs(d) < 1e-9) break;
-  }
-  return t;
-}
+function pFromT(t,df){if(!(Number.isFinite(df)&&df>0)||Number.isNaN(t))return NaN;if(!Number.isFinite(t))return 0;return betaInc(1/(1+t*t/df),df/2,0.5);}
+
+function tInv(alpha,df){if(!(alpha>0&&alpha<1&&Number.isFinite(df)&&df>0))return NaN;let lo=0,hi=1;while(pFromT(hi,df)>alpha){hi*=2;if(!Number.isFinite(hi))return NaN;}for(let i=0;i<100;i++){const mid=(lo+hi)/2;const p=pFromT(mid,df);if(!Number.isFinite(p))return NaN;if(p>alpha)lo=mid;else hi=mid;}return (lo+hi)/2;}
+
+function parseNumbers(raw){const tokens=raw.trim().split(/[\s,;]+/).filter(Boolean);const values=tokens.map(v=>/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(v)?Number(v):NaN);return values.every(Number.isFinite)?values:null;}
+
+function escapeStatsHTML(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 
 // Z critical for confidence interval
 function zCrit(alpha) {
@@ -803,10 +721,12 @@ function variance(arr, ddof = 1) {
 }
 function std(arr, ddof = 1) { return Math.sqrt(variance(arr, ddof)); }
 function fmt(n, d = 4) {
+  if (!Number.isFinite(n)) return 'Indefinido';
   if (Math.abs(n) < 1e-4 && n !== 0) return n.toExponential(3);
   return Number(n.toFixed(d));
 }
 function fmtP(p) {
+  if (!Number.isFinite(p)) return 'Indefinido';
   if (p < 0.001) return '< 0.001';
   return p.toFixed(4);
 }
@@ -859,8 +779,9 @@ function getGroups() {
     if (!el.id.includes('-name') && !el.id.includes('-data')) {
       const name = document.getElementById(el.id + '-name').value.trim();
       const raw = document.getElementById(el.id + '-data').value;
-      const data = raw.split(/[\s,;\n]+/).map(v => parseFloat(v)).filter(v => !isNaN(v));
-      if (data.length >= 2) groups.push({ name, data });
+      const data = parseNumbers(raw);
+      if (!data || data.length < 2) groups.push({ name, data: null });
+      else groups.push({ name, data });
     }
   });
   return groups;
@@ -874,8 +795,9 @@ function runAnova() {
   const resultsEl = document.getElementById('anova-results');
   const quickEl = document.getElementById('anova-quick-stats');
 
-  if (groups.length < 2) {
-    resultsEl.innerHTML = `<div class="error-box"><i data-lucide="alert-circle" style="width:16px;height:16px;flex-shrink:0;"></i> Insira pelo menos 2 grupos com dados válidos.</div>`;
+  if (groups.length < 2 || groups.some(g => !g.data)) {
+    quickEl.innerHTML = '';
+    resultsEl.innerHTML = `<div class="error-box"><i data-lucide="alert-circle" style="width:16px;height:16px;flex-shrink:0;"></i> Insira pelo menos dois grupos, todos com dois ou mais números válidos. Use ponto decimal; separe os valores por vírgula, espaço ou ponto e vírgula.</div>`;
     lucide.createIcons();
     return;
   }
@@ -895,6 +817,11 @@ function runAnova() {
   const df_within = N - k;
   const MS_between = SS_between / df_between;
   const MS_within = SS_within / df_within;
+  if (!(MS_within > 0) || !Number.isFinite(MS_within) || !(SS_total > 0) || !Number.isFinite(SS_total)) {
+    quickEl.innerHTML = '';
+    resultsEl.textContent = 'ANOVA não calculável: variância residual nula ou dados fora da faixa numérica.';
+    return;
+  }
   const F = MS_between / MS_within;
   const pValue = pFromF(F, df_between, df_within);
   const eta2 = SS_between / SS_total;
@@ -913,7 +840,7 @@ function runAnova() {
   const etaPct = Math.min(eta2 * 100, 100);
 
   // Tukey HSD
-  const tukey = tukeyHSD(groups, MS_within, df_within);
+  const tukey = postHocHolm(groups, MS_within, df_within);
 
   resultsEl.innerHTML = `
     <!-- ANOVA Table -->
@@ -968,7 +895,7 @@ function runAnova() {
                 const tCrit = tInv(0.05, g.data.length - 1);
                 const ci = tCrit * se;
                 return `<tr>
-                  <td style="font-weight:500;">${g.name}</td>
+                  <td style="font-weight:500;">${escapeStatsHTML(g.name)}</td>
                   <td>${g.data.length}</td>
                   <td>${fmt(m, 3)}</td>
                   <td>${fmt(s, 3)}</td>
@@ -998,17 +925,17 @@ function runAnova() {
 
     <!-- Tukey HSD -->
     <div class="result-card success">
-      <h3 style="font-size:13px;font-weight:600;margin:0 0 4px 0;">Post-hoc: Teste de Tukey HSD</h3>
-      <p style="font-size:11px;color:var(--muted);margin:0 0 12px 0;">Comparações par a par entre grupos. HSD = q × √(MS<sub>dentro</sub>/n)</p>
+      <h3 style="font-size:13px;font-weight:600;margin:0 0 4px 0;">Post-hoc: testes t com ajuste de Holm</h3>
+      <p style="font-size:11px;color:var(--muted);margin:0 0 12px 0;">Comparações bilaterais com variância residual combinada da ANOVA e ajuste de Holm para todas as comparações. Não equivale ao teste de Tukey.</p>
       <div style="overflow-x:auto;">
         <table class="data-table">
-          <thead><tr><th>Comparação</th><th>Dif. Médias</th><th>HSD</th><th>p-ajustado</th><th>Conclusão</th></tr></thead>
+          <thead><tr><th>Comparação</th><th>Dif. Médias</th><th>t</th><th>p-ajustado</th><th>Conclusão</th></tr></thead>
           <tbody>
             ${tukey.map(row => `
               <tr>
-                <td style="font-weight:500;">${row.label}</td>
+                <td style="font-weight:500;">${escapeStatsHTML(row.label)}</td>
                 <td>${fmt(row.diff, 3)}</td>
-                <td>${fmt(row.hsd, 3)}</td>
+                <td>${fmt(row.t, 3)}</td>
                 <td style="font-weight:600;color:${row.pAdj < 0.05 ? 'var(--accent2)' : 'var(--text)'};">${fmtP(row.pAdj)}</td>
                 <td><span class="sig-badge ${row.pAdj < 0.05 ? 'sig' : 'not-sig'}">${row.pAdj < 0.05 ? 'Significativo' : 'Não sig.'}</span></td>
               </tr>
@@ -1021,39 +948,21 @@ function runAnova() {
   lucide.createIcons();
 }
 
-function tukeyHSD(groups, MSwithin, dfWithin) {
-  const results = [];
-  for (let i = 0; i < groups.length; i++) {
-    for (let j = i + 1; j < groups.length; j++) {
-      const gi = groups[i], gj = groups[j];
-      const mi = mean(gi.data), mj = mean(gj.data);
-      const diff = Math.abs(mi - mj);
-      const ni = gi.data.length, nj = gj.data.length;
-      const se = Math.sqrt(MSwithin * (1 / ni + 1 / nj) / 2);
-      const q = diff / se;
-      // Approximate p from studentized range using F with df2
-      // Use: p ≈ pFromF(q²/2, 1, dfWithin) as conservative approximation
-      const F_approx = (q * q) / 2;
-      const pAdj = Math.min(pFromF(F_approx, 1, dfWithin) * groups.length, 1);
-      const hsd = q * se;
-      results.push({ label: `${gi.name} vs ${gj.name}`, diff, hsd, pAdj });
-    }
-  }
-  return results;
-}
+function postHocHolm(groups,MSwithin,dfWithin){if(!(MSwithin>0&&Number.isFinite(MSwithin)&&dfWithin>0))return [];const results=[];for(let i=0;i<groups.length;i++){for(let j=i+1;j<groups.length;j++){const gi=groups[i],gj=groups[j],diff=mean(gi.data)-mean(gj.data),se=Math.sqrt(MSwithin*(1/gi.data.length+1/gj.data.length)),t=diff/se;results.push({label:`${gi.name} vs ${gj.name}`,diff,t,pRaw:pFromT(t,dfWithin),pAdj:NaN});}}const ordered=[...results].sort((a,b)=>a.pRaw-b.pRaw);let previous=0;ordered.forEach((r,i)=>{previous=Math.min(1,Math.max(previous,(ordered.length-i)*r.pRaw));r.pAdj=previous;});return results;}
 
 /* =====================================================
    IC 95%
    ===================================================== */
 function runIC() {
   const raw = document.getElementById('ic-data').value;
-  const data = raw.split(/[\s,;\n]+/).map(v => parseFloat(v)).filter(v => !isNaN(v));
-  const conf = parseFloat(document.getElementById('ic-confidence').value) || 95;
-  const sigmaKnown = parseFloat(document.getElementById('ic-sigma').value);
+  const data = parseNumbers(raw);
+  const conf = Number(document.getElementById('ic-confidence').value);
+  const sigmaRaw = document.getElementById('ic-sigma').value.trim();
+  const sigmaKnown = sigmaRaw === '' ? NaN : Number(sigmaRaw);
   const resultsEl = document.getElementById('ic-results');
 
-  if (data.length < 2) {
-    resultsEl.innerHTML = `<div class="error-box"><i data-lucide="alert-circle" style="width:16px;height:16px;flex-shrink:0;"></i>Insira pelo menos 2 valores.</div>`;
+  if (!data || data.length < 2 || !(conf > 0 && conf < 100) || (sigmaRaw !== '' && !(Number.isFinite(sigmaKnown) && sigmaKnown > 0))) {
+    resultsEl.innerHTML = `<div class="error-box"><i data-lucide="alert-circle" style="width:16px;height:16px;flex-shrink:0;"></i>Informe dois ou mais números válidos, nível de confiança entre 0 e 100 e σ positivo ou em branco.</div>`;
     lucide.createIcons();
     return;
   }
@@ -1063,7 +972,7 @@ function runIC() {
   const s = std(data);
   const se = (isNaN(sigmaKnown) ? s : sigmaKnown) / Math.sqrt(n);
   const alpha = 1 - conf / 100;
-  const useZ = !isNaN(sigmaKnown) || n >= 30;
+  const useZ = !Number.isNaN(sigmaKnown);
   const crit = useZ ? zCrit(alpha) : tInv(alpha, n - 1);
   const margin = crit * se;
   const lower = m - margin;
@@ -1095,7 +1004,7 @@ function runIC() {
       </div>
       <div class="result-card" style="font-size:12px;color:var(--muted);line-height:1.8;">
         <p style="margin:0 0 4px 0;font-weight:600;color:var(--text);">Interpretação</p>
-        Há ${conf}% de confiança de que a média populacional esteja entre 
+        Intervalo calculado de ${conf}% de confiança para a média populacional, sob os pressupostos do método: entre 
         <span style="color:var(--accent);">${fmt(lower, 4)}</span> e 
         <span style="color:var(--accent4);">${fmt(upper, 4)}</span>.
         <br>Distribuição usada: <strong style="color:var(--text);">${useZ ? 'Normal (Z)' : 't de Student (gl = ' + (n-1) + ')'}</strong>
@@ -1109,13 +1018,13 @@ function runIC() {
    REGRESSION
    ===================================================== */
 function runRegression() {
-  const parseArr = id => document.getElementById(id).value.split(/[\s,;\n]+/).map(v => parseFloat(v)).filter(v => !isNaN(v));
+  const parseArr = id => parseNumbers(document.getElementById(id).value);
   const X = parseArr('reg-x'), Y = parseArr('reg-y');
   const resultsEl = document.getElementById('regression-results');
   const tableEl = document.getElementById('regression-table-area');
 
-  if (X.length < 2 || X.length !== Y.length) {
-    resultsEl.innerHTML = `<div class="error-box"><i data-lucide="alert-circle" style="width:16px;height:16px;flex-shrink:0;"></i>X e Y devem ter o mesmo número de valores (mínimo 2).</div>`;
+  if (!X || !Y || X.length < 3 || X.length !== Y.length) {
+    resultsEl.innerHTML = `<div class="error-box"><i data-lucide="alert-circle" style="width:16px;height:16px;flex-shrink:0;"></i>X e Y devem conter o mesmo número de valores numéricos válidos (mínimo 3).</div>`;
     tableEl.innerHTML = '';
     lucide.createIcons();
     return;
@@ -1125,14 +1034,24 @@ function runRegression() {
   const mx = mean(X), my = mean(Y);
   const Sxy = X.reduce((s, xi, i) => s + (xi - mx) * (Y[i] - my), 0);
   const Sxx = X.reduce((s, xi) => s + (xi - mx) ** 2, 0);
+  if (!(Sxx > 0) || !Number.isFinite(Sxx) || !Number.isFinite(Sxy)) {
+    resultsEl.textContent = 'Regressão não calculável: X constante ou valores fora da faixa numérica.';
+    tableEl.innerHTML = '';
+    return;
+  }
   const b1 = Sxy / Sxx;
   const b0 = my - b1 * mx;
 
   const Yhat = X.map(xi => b0 + b1 * xi);
   const SS_res = Y.reduce((s, yi, i) => s + (yi - Yhat[i]) ** 2, 0);
   const SS_tot = Y.reduce((s, yi) => s + (yi - my) ** 2, 0);
-  const SS_reg = SS_tot - SS_res;
-  const R2 = SS_reg / SS_tot;
+  if (!(SS_tot > 0) || !Number.isFinite(SS_tot) || !Number.isFinite(SS_res) || SS_res <= Number.EPSILON * SS_tot) {
+    resultsEl.textContent = 'Inferência não calculável: Y constante, ajuste perfeito (variância residual nula ou numericamente desprezível) ou dados fora da faixa. Revise os dados.';
+    tableEl.innerHTML = '';
+    return;
+  }
+  const SS_reg = Math.max(0, SS_tot - SS_res);
+  const R2 = Math.min(1, SS_reg / SS_tot);
   const R2adj = 1 - (1 - R2) * (n - 1) / (n - 2);
   const MSres = SS_res / (n - 2);
   const se_b1 = Math.sqrt(MSres / Sxx);
@@ -1150,7 +1069,7 @@ function runRegression() {
   // Prediction
   const xPred = parseFloat(document.getElementById('reg-predict').value);
   let predHtml = '';
-  if (!isNaN(xPred)) {
+  if (Number.isFinite(xPred)) {
     const yPred = b0 + b1 * xPred;
     const se_pred = Math.sqrt(MSres * (1 + 1/n + (xPred - mx)**2 / Sxx));
     const pi_l = yPred - tCrit * se_pred, pi_u = yPred + tCrit * se_pred;
@@ -1243,7 +1162,8 @@ function runRegression() {
           <tbody>
             ${X.map((xi, i) => {
               const res = Y[i] - Yhat[i];
-              const stdRes = res / Math.sqrt(MSres);
+              const leverage = 1/n + (xi - mx)**2 / Sxx;
+              const stdRes = leverage < 1 ? res / Math.sqrt(MSres * (1 - leverage)) : NaN;
               return `<tr>
                 <td style="color:var(--muted);">${i+1}</td>
                 <td>${fmt(xi,3)}</td>
@@ -1356,7 +1276,7 @@ function updateDashboard() {
   
   // IC 95%
   const se = s / Math.sqrt(n);
-  const tCrit = 1.96; // approximate for n > 30
+  const tCrit = n > 1 ? tInv(0.05, n - 1) : NaN;
   const icMargin = tCrit * se;
   const icLower = m - icMargin;
   const icUpper = m + icMargin;
@@ -1427,7 +1347,7 @@ function updateDashboard() {
     data: {
       labels: temas,
       datasets: [{
-        label: 'Engajamento por Tema',
+        label: 'Número de publicações por tema',
         data: temas.map(t => pibicData.filter(d => d.tema === t).length),
         backgroundColor: temaBgColors,
         borderColor: '#161b22',
@@ -1528,10 +1448,10 @@ Desvio Padrão: ${s.toFixed(2)}
 CV: ${cv.toFixed(2)}%
 
 Intervalo de Confiança (95%)
-${ic.inf.toFixed(2)}% - ${ic.sup.toFixed(2)}%
+${n > 1 ? `${ic.inf.toFixed(2)}% - ${ic.sup.toFixed(2)}%` : 'Indefinido: mínimo de duas observações'}
 
 Regressão Linear
-y = ${reg.a.toFixed(2)} + ${reg.b.toFixed(2)}x`;
+${n > 1 ? `y = ${reg.a.toFixed(2)} + ${reg.b.toFixed(2)}x` : 'Indefinida: mínimo de duas observações'}`;
   
   document.getElementById('dashboard-result').textContent = result;
 }
@@ -1556,10 +1476,10 @@ function exportarPDF() {
   const doc = new jsPDF();
   const engagements = pibicData.map(calcEngage);
   const m = engagements.reduce((s, v) => s + v, 0) / engagements.length;
-  const s = Math.sqrt(engagements.reduce((s, v) => s + (v - m) ** 2, 0) / (engagements.length - 1));
+  const s = engagements.length > 1 ? Math.sqrt(engagements.reduce((s, v) => s + (v - m) ** 2, 0) / (engagements.length - 1)) : NaN;
   doc.text('ANÁLISE PIBIC - Engajamento Digital', 105, 20, { align: 'center' });
   doc.setFontSize(11);
-  doc.text(`Média: ${m.toFixed(2)}% | DP: ${s.toFixed(2)} | N: ${pibicData.length}`, 15, 35);
+  doc.text(`Média: ${m.toFixed(2)}% | DP: ${Number.isFinite(s) ? s.toFixed(2) : 'indefinido'} | N: ${pibicData.length}`, 15, 35);
   doc.save('relatorio_pibic.pdf');
   showToast('✓ PDF gerado');
 }
@@ -1592,7 +1512,7 @@ function downloadApp() {
 updateDashboard();
 
 // Init element SDK
-window.elementSdk.init({
+if (window.elementSdk && typeof window.elementSdk.init === 'function') window.elementSdk.init({
   defaultConfig: {
     app_title: 'Lab Científico PIBIC PRO + Stats',
     input_label: 'Enter your data',
